@@ -19,6 +19,7 @@
     <description>Banking system built with Spring Boot microservices</description>
 
     <modules>
+        <module>discovery-server</module>
     </modules>
 
     <properties>
