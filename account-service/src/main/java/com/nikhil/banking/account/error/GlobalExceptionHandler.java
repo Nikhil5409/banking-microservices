@@ -39,6 +39,11 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Concurrent update", ex.getMessage());
     }
 
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ProblemDetail idempotencyConflict(IdempotencyConflictException ex) {
+        return problem(HttpStatus.CONFLICT, "Reference already used", ex.getMessage());
+    }
+
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ProblemDetail optimisticLock(OptimisticLockingFailureException ex) {
         return problem(HttpStatus.CONFLICT, "Concurrent update",
