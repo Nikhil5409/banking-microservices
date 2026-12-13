@@ -26,7 +26,7 @@ A banking backend built with **Spring Boot 3.5**, **Spring Cloud 2025** and **Ja
 |---|---|---|---|
 | discovery-server | 8761 | Eureka service registry | ✅ |
 | config-server | 8888 | Centralised configuration for all services | ✅ |
-| api-gateway | 8080 | Single entry point, JWT validation, routing | ⏳ |
+| api-gateway | 8080 | Single entry point, JWT validation, routing | ✅ |
 | auth-service | 8081 | Register / login, issues JWTs | ✅ |
 | account-service | 8082 | Bank accounts, balances | ⏳ |
 | transaction-service | 8083 | Deposit, withdraw, transfer | ⏳ |
@@ -53,10 +53,40 @@ Start the services in this order, each in its own terminal:
 ./mvnw -pl discovery-server spring-boot:run
 ./mvnw -pl config-server spring-boot:run
 ./mvnw -pl auth-service spring-boot:run
+./mvnw -pl api-gateway spring-boot:run
 ```
 
 - Eureka dashboard: http://localhost:8761
 - Config for a service: http://localhost:8888/{service-name}/default
+- All API calls go through the gateway: http://localhost:8080
+
+## API Gateway
+
+Every client request enters through the gateway on port 8080, which routes it to the right service through Eureka (`lb://SERVICE-NAME`).
+
+| Path | Service |
+|---|---|
+| `/api/auth/**` | auth-service |
+| `/api/accounts/**` | account-service |
+| `/api/transactions/**` | transaction-service |
+| `/api/notifications/**` | notification-service |
+
+**Authentication at the edge.** A global filter checks the JWT once, here, so services don't each need to:
+
+1. Any `X-User-*` headers sent by the client are removed, so identity can't be spoofed.
+2. Paths containing `/internal/` return `403`; they are for service-to-service calls only.
+3. `POST /api/auth/register` and `POST /api/auth/login` are public.
+4. Everything else needs `Authorization: Bearer <token>`. The signature, expiry and issuer are checked, then the verified user is passed to the service as `X-User-Id`, `X-User-Name` and `X-User-Role`.
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"nikhil","password":"Secret123"}' | jq -r .accessToken)
+
+curl localhost:8080/api/accounts -H "Authorization: Bearer $TOKEN"
+```
+
+CORS is configured once at the gateway; allowed origins come from `CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
 
 ## Auth API
 
@@ -66,7 +96,7 @@ Start the services in this order, each in its own terminal:
 | POST | `/api/auth/login` | `{ "username", "password" }` | `200` + JWT |
 
 ```bash
-curl -X POST localhost:8081/api/auth/register \
+curl -X POST localhost:8080/api/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"username":"nikhil","email":"nikhil@example.com","password":"Secret123"}'
 ```
@@ -87,7 +117,7 @@ Errors use RFC 9457 problem details: `400` with per-field messages, `409` for a 
 
 - [x] Project setup, Eureka, Config Server
 - [x] Auth service with JWT
-- [ ] API Gateway
+- [x] API Gateway
 - [ ] Account service (with ownership checks)
 - [ ] Transaction service + circuit breaker
 - [ ] Kafka notifications
