@@ -1,0 +1,18 @@
+# Test configuration: no config server, no Eureka. Routes are set by the test itself.
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    config:
+      enabled: false
+    discovery:
+      enabled: false
+
+eureka:
+  client:
+    enabled: false
+
+security:
+  jwt:
+    secret: dGVzdC1vbmx5LWtleS1mb3ItdW5pdC10ZXN0cy0xMjM0NTY=
+    issuer: banking-auth-service
