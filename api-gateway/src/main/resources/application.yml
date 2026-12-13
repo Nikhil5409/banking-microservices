@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: api-gateway
+  config:
+    # Routes, CORS and JWT settings come from the config server.
+    import: optional:configserver:http://${CONFIG_HOST:localhost}:8888
