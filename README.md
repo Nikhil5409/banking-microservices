@@ -28,7 +28,7 @@ A banking backend built with **Spring Boot 3.5**, **Spring Cloud 2025** and **Ja
 | config-server | 8888 | Centralised configuration for all services | ✅ |
 | api-gateway | 8080 | Single entry point, JWT validation, routing | ✅ |
 | auth-service | 8081 | Register / login, issues JWTs | ✅ |
-| account-service | 8082 | Bank accounts, balances | ⏳ |
+| account-service | 8082 | Bank accounts, balances, ledger | ✅ |
 | transaction-service | 8083 | Deposit, withdraw, transfer | ⏳ |
 | notification-service | 8084 | Kafka consumer for transaction events | ⏳ |
 
@@ -54,6 +54,7 @@ Start the services in this order, each in its own terminal:
 ./mvnw -pl config-server spring-boot:run
 ./mvnw -pl auth-service spring-boot:run
 ./mvnw -pl api-gateway spring-boot:run
+./mvnw -pl account-service spring-boot:run
 ```
 
 - Eureka dashboard: http://localhost:8761
@@ -113,12 +114,43 @@ Errors use RFC 9457 problem details: `400` with per-field messages, `409` for a 
 - The JWT signing key comes from `JWT_SECRET` and the service refuses to start without a key of at least 256 bits.
 - The schema is managed by Flyway migrations; Hibernate only validates it.
 
+## Account API
+
+Customer endpoints (through the gateway, Bearer token required). The owner always comes from the token, never from the request body.
+
+| Method | Path | Body | Success |
+|---|---|---|---|
+| POST | `/api/accounts` | `{ "type": "SAVINGS" \| "CURRENT" }` | `201` new account, balance 0 |
+| GET | `/api/accounts` | | `200` your accounts |
+| GET | `/api/accounts/{number}` | | `200` one of your accounts |
+| POST | `/api/accounts/{number}/freeze` | | `200` status `FROZEN` |
+| POST | `/api/accounts/{number}/unfreeze` | | `200` status `ACTIVE` |
+
+Internal endpoints, for other services only. They need `X-Internal-Api-Key` and are blocked at the gateway.
+
+| Method | Path | Body |
+|---|---|---|
+| GET | `/api/accounts/internal/{number}` | — returns owner, status, currency |
+| POST | `/api/accounts/internal/{number}/debit` | `{ "amount", "reference" }` |
+| POST | `/api/accounts/internal/{number}/credit` | `{ "amount", "reference" }` |
+
+**How money is kept correct**
+- **Ownership:** every customer lookup is scoped to the caller. Another user's account returns `404`, the same as a missing one, so account numbers can't be probed.
+- **Optimistic locking:** `accounts.version` (`@Version`) makes concurrent updates to one account conflict instead of overwriting each other. Debits and credits retry up to 3 times with random jitter, re-reading the balance, then return `409`. A test fires 20 simultaneous debits at one account and checks no money is lost or created.
+- **Idempotency:** each debit/credit carries a caller-chosen `reference`. Repeating a request returns the original result with `replayed: true` and changes nothing; reusing a reference for a different change returns `409`.
+- **Ledger:** every balance change is a row in `ledger_entries` with the balance after it, giving a full audit trail.
+- **Rules on the entity:** no overdraft (`422`), only `ACTIVE` accounts move money (`409`), amounts are positive with at most 2 decimals, and the database itself rejects negative balances.
+
+**Defense in depth**
+- The gateway validates the JWT, and this service validates it **again**. A request that bypasses the gateway with forged `X-User-*` headers gets `401`, and an `X-User-Id` that disagrees with the token is rejected.
+- Internal endpoints accept only the API key (compared in constant time); user tokens can't reach them, and the API key can't reach user endpoints.
+
 ## Roadmap
 
 - [x] Project setup, Eureka, Config Server
 - [x] Auth service with JWT
 - [x] API Gateway
-- [ ] Account service (with ownership checks)
+- [x] Account service (ownership checks, optimistic locking, idempotent ledger)
 - [ ] Transaction service + circuit breaker
 - [ ] Kafka notifications
 - [ ] Tests and CI (GitHub Actions)
