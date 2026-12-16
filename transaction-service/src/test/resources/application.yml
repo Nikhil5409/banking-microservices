@@ -1,0 +1,66 @@
+# Test configuration: no config server, no Eureka, H2 in MySQL mode.
+# account-service is replaced by WireMock; its URL is set by each test class.
+spring:
+  application:
+    name: transaction-service
+  cloud:
+    config:
+      enabled: false
+    discovery:
+      enabled: false
+    openfeign:
+      client:
+        config:
+          account-service:
+            connect-timeout: 500
+            read-timeout: 1000
+  datasource:
+    url: jdbc:h2:mem:bank_transaction;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+eureka:
+  client:
+    enabled: false
+
+security:
+  jwt:
+    secret: dGVzdC1vbmx5LWtleS1mb3ItdW5pdC10ZXN0cy0xMjM0NTY=
+    issuer: banking-auth-service
+  internal:
+    api-key: test-internal-key-0123456789abcdef0123
+
+transactions:
+  recovery:
+    # Tests trigger recovery by hand instead of waiting for the schedule.
+    enabled: false
+    interval: PT1H
+    stuck-after: PT0S
+  max-amount: 1000000.00
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      accountService:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 3
+        ignore-exceptions:
+          - com.nikhil.banking.transaction.client.AccountRejectedException
+  retry:
+    instances:
+      accountService:
+        max-attempts: 3
+        wait-duration: 10ms
+        retry-exceptions:
+          - com.nikhil.banking.transaction.client.AccountServiceUnavailableException
+        ignore-exceptions:
+          - com.nikhil.banking.transaction.client.AccountRejectedException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
