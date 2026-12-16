@@ -29,7 +29,7 @@ A banking backend built with **Spring Boot 3.5**, **Spring Cloud 2025** and **Ja
 | api-gateway | 8080 | Single entry point, JWT validation, routing | ✅ |
 | auth-service | 8081 | Register / login, issues JWTs | ✅ |
 | account-service | 8082 | Bank accounts, balances, ledger | ✅ |
-| transaction-service | 8083 | Deposit, withdraw, transfer | ⏳ |
+| transaction-service | 8083 | Deposit, withdraw, transfer (saga + circuit breaker) | ✅ |
 | notification-service | 8084 | Kafka consumer for transaction events | ⏳ |
 
 ## Running locally
@@ -55,6 +55,7 @@ Start the services in this order, each in its own terminal:
 ./mvnw -pl auth-service spring-boot:run
 ./mvnw -pl api-gateway spring-boot:run
 ./mvnw -pl account-service spring-boot:run
+./mvnw -pl transaction-service spring-boot:run
 ```
 
 - Eureka dashboard: http://localhost:8761
@@ -145,13 +146,68 @@ Internal endpoints, for other services only. They need `X-Internal-Api-Key` and 
 - The gateway validates the JWT, and this service validates it **again**. A request that bypasses the gateway with forged `X-User-*` headers gets `401`, and an `X-User-Id` that disagrees with the token is rejected.
 - Internal endpoints accept only the API key (compared in constant time); user tokens can't reach them, and the API key can't reach user endpoints.
 
+## Transaction API
+
+Through the gateway, Bearer token required. Every `POST` needs an `Idempotency-Key` header (1-64 letters, digits, `_` or `-`).
+
+| Method | Path | Body |
+|---|---|---|
+| POST | `/api/transactions/deposits` | `{ "accountNumber", "amount" }` |
+| POST | `/api/transactions/withdrawals` | `{ "accountNumber", "amount" }` |
+| POST | `/api/transactions/transfers` | `{ "fromAccountNumber", "toAccountNumber", "amount" }` |
+| GET | `/api/transactions/{reference}` | one transaction you started |
+| GET | `/api/transactions?accountNumber=&page=&size=` | history of one of your accounts, newest first |
+
+```bash
+curl -X POST localhost:8080/api/transactions/transfers \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' \
+  -d '{"fromAccountNumber":"482910374615","toAccountNumber":"719203846152","amount":250.00}'
+```
+
+| Status | Meaning |
+|---|---|
+| `201` | Completed |
+| `202` | Accepted but not finished: account-service didn't answer. It will be finished automatically; poll `GET /api/transactions/{reference}`. |
+| `422` | Failed (e.g. insufficient funds) or reversed; the body is a problem detail that includes the transaction |
+| `404` | Account or transaction doesn't exist **or isn't yours** |
+| `409` | `Idempotency-Key` reused with a different request |
+| `503` | account-service is down and the circuit is open; `Retry-After: 10` |
+
+**Transfers are a saga.** A transfer touches two accounts, possibly on different instances of account-service, so one database transaction can't cover it. transaction-service orchestrates it step by step and records the state after every step:
+
+```
+PENDING --debit sender--> DEBITED --credit receiver--> COMPLETED
+   |                         |
+ rejected                 rejected (e.g. receiver frozen)
+   v                         v
+ FAILED                COMPENSATING --refund sender--> COMPENSATED
+                                         |
+                                      rejected --> REVERSAL_FAILED (manual review)
+```
+
+- **Compensation:** if the receiver can't be credited after the sender was debited, the sender is refunded automatically.
+- **No double moves:** every step sends a fixed reference to account-service (`TX-{id}-DEBIT`, `-CREDIT`, `-REFUND`). account-service applies each reference at most once, so a step can be retried any number of times.
+- **No lost transfers:** no database transaction is held open during a remote call, and the state is saved after every step. A recovery job (every 30 s) resumes transactions left half-way by an outage or a restart.
+- **Client idempotency:** `(user, Idempotency-Key)` is unique. A repeated request returns the original transaction instead of moving money again; simultaneous duplicates are caught by the database constraint.
+
+**Resilience (Resilience4j on the Feign client)**
+- Failures are split into a **definite "no"** (a 4xx such as insufficient funds) and **no answer** (timeout, connection error, 5xx).
+- **Retry:** only "no answer" is retried, 3 attempts with exponential backoff. That's safe because every call is idempotent.
+- **Circuit breaker:** if at least half of the last 10 calls got no answer, the circuit opens for 10 s and calls fail fast with `503` instead of piling up threads. A "no" doesn't count as a failure, so customers with empty accounts can't trip it.
+- **Timeouts:** 2 s connect, 3 s read.
+- The tests use WireMock to inject 500s, 503s, timeouts and rejections at exact steps of a transfer.
+
+**Security:** the JWT is re-validated here as in account-service. Calls to account-service carry `X-Internal-Api-Key`. Money can only leave an account the caller owns; transfers *to* anyone's account are allowed, but not across currencies or to the same account.
+
 ## Roadmap
 
 - [x] Project setup, Eureka, Config Server
 - [x] Auth service with JWT
 - [x] API Gateway
 - [x] Account service (ownership checks, optimistic locking, idempotent ledger)
-- [ ] Transaction service + circuit breaker
+- [x] Transaction service (saga with compensation, circuit breaker, retries, idempotency keys)
 - [ ] Kafka notifications
 - [ ] Tests and CI (GitHub Actions)
 - [ ] Docker Compose
