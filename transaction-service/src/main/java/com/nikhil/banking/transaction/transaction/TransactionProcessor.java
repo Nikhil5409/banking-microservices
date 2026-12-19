@@ -41,10 +41,12 @@ public class TransactionProcessor {
     static final String REFUND = "REFUND";
 
     private final TransactionRepository repository;
+    private final TransactionStore store;
     private final AccountGateway accounts;
 
-    public TransactionProcessor(TransactionRepository repository, AccountGateway accounts) {
+    public TransactionProcessor(TransactionRepository repository, TransactionStore store, AccountGateway accounts) {
         this.repository = repository;
+        this.store = store;
         this.accounts = accounts;
     }
 
@@ -59,7 +61,7 @@ public class TransactionProcessor {
                 return tx;
             }
             try {
-                tx = repository.save(tx);
+                tx = store.save(tx);
             } catch (OptimisticLockingFailureException e) {
                 // Someone else (e.g. the recovery job) moved it on at the same time.
                 // Our step was idempotent, so just reload and carry on from their state.

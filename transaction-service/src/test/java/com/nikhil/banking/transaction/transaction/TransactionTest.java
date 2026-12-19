@@ -10,12 +10,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TransactionTest {
 
     private Transaction transfer() {
-        return new Transaction(TransactionType.TRANSFER, "100000000001", "100000000002",
+        return new Transaction(TransactionType.TRANSFER, "100000000001", "100000000002", 2L,
                 new BigDecimal("50.00"), "INR", 1L, "key-1", "hash");
     }
 
     private Transaction deposit() {
-        return new Transaction(TransactionType.DEPOSIT, null, "100000000001",
+        return new Transaction(TransactionType.DEPOSIT, null, "100000000001", 1L,
                 new BigDecimal("50.00"), "INR", 1L, "key-2", "hash");
     }
 

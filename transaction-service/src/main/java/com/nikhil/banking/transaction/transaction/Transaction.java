@@ -48,6 +48,10 @@ public class Transaction {
     @Column(name = "to_account_number", updatable = false, length = 12)
     private String toAccountNumber;
 
+    /** Who owns the receiving account (null for withdrawals); they are notified of incoming money. */
+    @Column(name = "to_owner_id", updatable = false)
+    private Long toOwnerId;
+
     @Column(nullable = false, updatable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
@@ -81,7 +85,7 @@ public class Transaction {
         // required by JPA
     }
 
-    public Transaction(TransactionType type, String fromAccountNumber, String toAccountNumber,
+    public Transaction(TransactionType type, String fromAccountNumber, String toAccountNumber, Long toOwnerId,
                        BigDecimal amount, String currency, Long initiatedBy,
                        String idempotencyKey, String requestHash) {
         this.reference = UUID.randomUUID().toString();
@@ -89,6 +93,7 @@ public class Transaction {
         this.status = TransactionStatus.PENDING;
         this.fromAccountNumber = fromAccountNumber;
         this.toAccountNumber = toAccountNumber;
+        this.toOwnerId = toOwnerId;
         this.amount = amount;
         this.currency = currency;
         this.initiatedBy = initiatedBy;
@@ -194,6 +199,10 @@ public class Transaction {
 
     public String getToAccountNumber() {
         return toAccountNumber;
+    }
+
+    public Long getToOwnerId() {
+        return toOwnerId;
     }
 
     public BigDecimal getAmount() {

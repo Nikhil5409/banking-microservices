@@ -40,6 +40,12 @@ transactions:
     enabled: false
     interval: PT1H
     stuck-after: PT0S
+  outbox:
+    # Switched on only by the test that runs an embedded Kafka broker.
+    enabled: false
+    topic: banking.transactions.v1
+    interval: PT1H
+    send-timeout: PT10S
   max-amount: 1000000.00
 
 resilience4j:
