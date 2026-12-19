@@ -1,0 +1,43 @@
+# Test configuration: no config server, no Eureka, H2 in MySQL mode, embedded Kafka.
+spring:
+  application:
+    name: notification-service
+  cloud:
+    config:
+      enabled: false
+    discovery:
+      enabled: false
+  datasource:
+    url: jdbc:h2:mem:bank_notification;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${spring.embedded.kafka.brokers}
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest
+    listener:
+      ack-mode: record
+      concurrency: 3
+
+eureka:
+  client:
+    enabled: false
+
+security:
+  jwt:
+    secret: dGVzdC1vbmx5LWtleS1mb3ItdW5pdC10ZXN0cy0xMjM0NTY=
+    issuer: banking-auth-service
+
+notifications:
+  topic: banking.transactions.v1
+  dead-letter-topic: banking.transactions.v1.notification-service.dlt
+  retry:
+    max-retries: 2
+    initial-interval: PT0.05S
+    multiplier: 2.0
+    max-interval: PT0.1S
