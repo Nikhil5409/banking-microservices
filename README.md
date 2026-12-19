@@ -14,7 +14,9 @@ A banking backend built with **Spring Boot 3.5**, **Spring Cloud 2025** and **Ja
      ┌───────────┬───────┴──────┬───────────────┐
      ▼           ▼              ▼               ▼
   auth-service  account-service  transaction-service  notification-service
-                         │
+                                  │                ▲
+                                  └──── Kafka ─────┘
+
         ┌────────────────┴────────────────┐
         ▼                                 ▼
   discovery-server (Eureka)        config-server (central config)
@@ -30,14 +32,14 @@ A banking backend built with **Spring Boot 3.5**, **Spring Cloud 2025** and **Ja
 | auth-service | 8081 | Register / login, issues JWTs | ✅ |
 | account-service | 8082 | Bank accounts, balances, ledger | ✅ |
 | transaction-service | 8083 | Deposit, withdraw, transfer (saga + circuit breaker) | ✅ |
-| notification-service | 8084 | Kafka consumer for transaction events | ⏳ |
+| notification-service | 8084 | User notifications from Kafka events | ✅ |
 
 ## Running locally
 
-Requirements: Java 21 and MySQL 8+. Maven is not needed; the project ships with the Maven wrapper.
+Requirements: Java 21, MySQL 8+ and Kafka (on macOS: `brew install kafka && brew services start kafka`). Maven is not needed; the project ships with the Maven wrapper.
 
 ```bash
-./mvnw clean verify      # builds everything and runs all tests (tests use in-memory H2)
+./mvnw clean verify      # builds everything and runs all tests (tests use in-memory H2 and an embedded Kafka)
 ```
 
 Secrets are never committed. Copy `.env.example` to `.env`, fill it in, and load it into your shell:
@@ -56,6 +58,7 @@ Start the services in this order, each in its own terminal:
 ./mvnw -pl api-gateway spring-boot:run
 ./mvnw -pl account-service spring-boot:run
 ./mvnw -pl transaction-service spring-boot:run
+./mvnw -pl notification-service spring-boot:run
 ```
 
 - Eureka dashboard: http://localhost:8761
@@ -201,6 +204,35 @@ PENDING --debit sender--> DEBITED --credit receiver--> COMPLETED
 
 **Security:** the JWT is re-validated here as in account-service. Calls to account-service carry `X-Internal-Api-Key`. Money can only leave an account the caller owns; transfers *to* anyone's account are allowed, but not across currencies or to the same account.
 
+## Notifications
+
+Through the gateway, Bearer token required. You only ever see your own notifications.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/notifications?unreadOnly=&page=&size=` | newest first |
+| GET | `/api/notifications/unread-count` | `{ "unread": 2 }` |
+| PATCH | `/api/notifications/{reference}/read` | mark one as read |
+| POST | `/api/notifications/read-all` | mark all as read |
+
+Notifications are created asynchronously, so a transfer never waits for them and still works when notification-service or Kafka is down:
+
+```
+transaction-service                                           notification-service
+┌─────────────────────────────┐                              ┌──────────────────────┐
+│ one DB transaction:         │   banking.transactions.v1    │ skip if already seen │
+│  status = COMPLETED         │ ───────────────────────────► │ save notification(s) │
+│  insert into outbox_events  │   (every 1 s, oldest first)  └──────────┬───────────┘
+└─────────────────────────────┘                                still failing after 5 retries
+                                                                         ▼
+                                                               dead-letter topic
+```
+
+- **Transactional outbox:** the event is stored in the same database transaction as the final status, then published. Saving and then sending directly could lose the event in a crash between the two.
+- **At-least-once delivery, idempotent consumer:** an event can arrive twice. `(event_id, user_id)` is unique, so a user is notified once.
+- **Retries and dead-letter topic:** a failing event is retried with exponential backoff, then moved to `banking.transactions.v1.notification-service.dlt` so it doesn't block the ones behind it. Malformed events go there immediately.
+- **Privacy:** account numbers are masked to the last 4 digits, and a sender isn't told why the receiver's account refused the money.
+
 ## Roadmap
 
 - [x] Project setup, Eureka, Config Server
@@ -208,7 +240,7 @@ PENDING --debit sender--> DEBITED --credit receiver--> COMPLETED
 - [x] API Gateway
 - [x] Account service (ownership checks, optimistic locking, idempotent ledger)
 - [x] Transaction service (saga with compensation, circuit breaker, retries, idempotency keys)
-- [ ] Kafka notifications
-- [ ] Tests and CI (GitHub Actions)
+- [x] Kafka notifications (transactional outbox, idempotent consumer, dead-letter topic)
+- [ ] CI (GitHub Actions)
 - [ ] Docker Compose
 - [ ] React frontend
