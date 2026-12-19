@@ -190,7 +190,7 @@ class TransactionFlowIntegrationTest {
     void transactionLeftPendingByACrashIsResumed() {
         accepts(ALICE_ACC, "debit");
         accepts(BOB_ACC, "credit");
-        Transaction crashed = repository.save(new Transaction(TransactionType.TRANSFER, ALICE_ACC, BOB_ACC,
+        Transaction crashed = repository.save(new Transaction(TransactionType.TRANSFER, ALICE_ACC, BOB_ACC, 2L,
                 new BigDecimal("75.00"), "INR", 1L, "crashed-key", "hash"));
 
         recoveryJob().recoverStuckTransactions();

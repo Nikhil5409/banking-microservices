@@ -57,7 +57,7 @@ public class TransactionService {
         checkAmount(request.amount());
         AccountInfo account = ownedAccount(user, request.accountNumber());
 
-        return start(new Transaction(TransactionType.DEPOSIT, null, account.accountNumber(),
+        return start(new Transaction(TransactionType.DEPOSIT, null, account.accountNumber(), account.ownerId(),
                 request.amount(), account.currency(), user.userId(), idempotencyKey, hash));
     }
 
@@ -70,7 +70,7 @@ public class TransactionService {
         checkAmount(request.amount());
         AccountInfo account = ownedAccount(user, request.accountNumber());
 
-        return start(new Transaction(TransactionType.WITHDRAWAL, account.accountNumber(), null,
+        return start(new Transaction(TransactionType.WITHDRAWAL, account.accountNumber(), null, null,
                 request.amount(), account.currency(), user.userId(), idempotencyKey, hash));
     }
 
@@ -92,7 +92,7 @@ public class TransactionService {
             throw new InvalidTransactionException("Accounts use different currencies");
         }
 
-        return start(new Transaction(TransactionType.TRANSFER, from.accountNumber(), to.accountNumber(),
+        return start(new Transaction(TransactionType.TRANSFER, from.accountNumber(), to.accountNumber(), to.ownerId(),
                 request.amount(), from.currency(), user.userId(), idempotencyKey, hash));
     }
 

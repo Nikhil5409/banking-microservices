@@ -1,0 +1,42 @@
+server:
+  port: 8084
+
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/bank_notification?createDatabaseIfNotExist=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: notification-service
+      # A brand-new consumer group starts from the oldest event, so nothing is skipped.
+      auto-offset-reset: earliest
+    listener:
+      # Commit the offset only after a record was handled (or dead-lettered).
+      ack-mode: record
+      concurrency: 3
+    producer:
+      # Used only to write to the dead-letter topic.
+      acks: all
+
+security:
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: banking-auth-service
+
+notifications:
+  topic: banking.transactions.v1
+  dead-letter-topic: banking.transactions.v1.notification-service.dlt
+  # A failing event is retried after 1s, 2s, 4s, 8s and 10s, then dead-lettered.
+  retry:
+    max-retries: 5
+    initial-interval: PT1S
+    multiplier: 2.0
+    max-interval: PT10S

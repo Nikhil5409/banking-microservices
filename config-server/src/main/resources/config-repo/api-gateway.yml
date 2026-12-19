@@ -29,7 +29,7 @@ spring:
               '[/**]':
                 allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
                 allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-                allowed-headers: [Authorization, Content-Type]
+                allowed-headers: [Authorization, Content-Type, Idempotency-Key]
                 max-age: 3600
 
 security:

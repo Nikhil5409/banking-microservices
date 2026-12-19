@@ -12,6 +12,22 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Wait for all in-sync replicas; idempotence stops the client's own retries creating duplicates.
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Fail quickly when the broker is down; the outbox publisher tries again.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+  task:
+    scheduling:
+      pool:
+        # The recovery job and the outbox publisher must not hold each other up.
+        size: 2
   cloud:
     openfeign:
       client:
@@ -34,6 +50,12 @@ transactions:
     enabled: true
     interval: PT30S
     stuck-after: PT30S
+  # Events are stored with the transaction and published to Kafka from there.
+  outbox:
+    enabled: true
+    topic: banking.transactions.v1
+    interval: PT1S
+    send-timeout: PT12S
   max-amount: 1000000.00
 
 resilience4j:
