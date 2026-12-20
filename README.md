@@ -1,8 +1,10 @@
 # Banking Microservices
 
+[![CI](https://github.com/Nikhil5409/banking-microservices/actions/workflows/ci.yml/badge.svg)](https://github.com/Nikhil5409/banking-microservices/actions/workflows/ci.yml)
+
 A banking backend built with **Spring Boot 3.5**, **Spring Cloud 2025** and **Java 21**, split into independently deployable services.
 
-> 🚧 Work in progress. Services are added one at a time; see the roadmap below.
+> 🚧 Work in progress. All services are in place; see the roadmap below for what's next.
 
 ## Architecture
 
@@ -241,6 +243,6 @@ transaction-service                                           notification-servi
 - [x] Account service (ownership checks, optimistic locking, idempotent ledger)
 - [x] Transaction service (saga with compensation, circuit breaker, retries, idempotency keys)
 - [x] Kafka notifications (transactional outbox, idempotent consumer, dead-letter topic)
-- [ ] CI (GitHub Actions)
+- [x] CI (GitHub Actions)
 - [ ] Docker Compose
 - [ ] React frontend
