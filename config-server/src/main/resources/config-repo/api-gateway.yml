@@ -6,6 +6,9 @@ spring:
     gateway:
       server:
         webflux:
+          httpclient:
+            # Give up quickly on a machine that doesn't answer (milliseconds).
+            connect-timeout: 2000
           # "lb://NAME" asks Eureka for a healthy instance of NAME and load-balances across them.
           routes:
             - id: auth-service
